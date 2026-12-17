@@ -1,0 +1,2 @@
+*.ipynb filter=nbstripout diff=ipynb text eol=lf
+*.dvc text eol=lf
