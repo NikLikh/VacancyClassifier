@@ -13,6 +13,7 @@ mlartifacts/
 data/raw/
 data/gold/
 data/processed/
+data/rubert_tiny2/
 data/*.json
 data/*.jsonl
 AGENTS.md
