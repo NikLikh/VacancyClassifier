@@ -2532,6 +2532,7 @@ dependencies = [
     { name = "joblib" },
     { name = "mlflow" },
     { name = "pandas" },
+    { name = "pyyaml" },
     { name = "scikit-learn" },
 ]
 
@@ -2548,6 +2549,7 @@ requires-dist = [
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "mlflow", specifier = ">=3.18.2" },
     { name = "pandas" },
+    { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "scikit-learn" },
 ]
 
