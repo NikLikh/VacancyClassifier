@@ -2,6 +2,51 @@
 
 [Блокнот](baseline.ipynb) восстанавливает уровень позиции из заголовка, описания, специализации и границ стажа. Прямые упоминания уровня скрыты. Пять классов соответствуют стажёру, Junior, Middle, Senior и руководителю команды.
 
+## Проверка выпуска на CPU
+
+Для проверки без обучения нужен архив `vacancy_grade.zip` от автора. В нём 75 контрольных вакансий без явного грейда и три модели MLflow. Архив хранится отдельно от Git. Загружайте только доверенные веса. В новом сеансе PowerShell из корня репозитория укажите путь к архиву в `GRADE_ZIP`.
+
+```powershell
+uv sync --locked --no-dev --extra bert --extra lgbm
+$py = (Resolve-Path .venv/Scripts/python.exe).Path
+$env:GRADE_DIR = Join-Path (Split-Path -Parent $env:GRADE_ZIP) 'vacancy_grade'
+Expand-Archive -LiteralPath $env:GRADE_ZIP -DestinationPath $env:GRADE_DIR
+$env:MLFLOW_TRACKING_URI = 'sqlite:///' + $env:GRADE_DIR.Replace('\', '/') + '/mlflow.db'
+$env:MLFLOW_REGISTRY_URI = $env:MLFLOW_TRACKING_URI
+```
+
+При первой распаковке зарегистрируйте модели в пустом локальном реестре. Каталоги 1, 2 и 3 соответствуют логистической регрессии, ансамблю и LightGBM. Реестр хранит пути к распакованным файлам.
+
+```powershell
+@'
+import os
+from pathlib import Path
+from mlflow import MlflowClient
+
+client = MlflowClient()
+client.create_registered_model('vacancy_grade')
+for path in sorted((Path(os.environ['GRADE_DIR']) / 'models').iterdir()):
+    client.create_model_version('vacancy_grade', path.as_uri())
+'@ | & $py -X utf8 -
+```
+
+Выпуск разрешён, если Macro-F1 кандидата не ниже результата текущей версии на тех же ID. До первой публикации порог задаёт v1. Метрики сравниваются без округления. Первая команда ниже должна завершиться с кодом 1, вторая назначит ансамблю алиас `champion`.
+
+```powershell
+& $py pipeline.py --data $env:GRADE_DIR --version 3
+& $py pipeline.py --data $env:GRADE_DIR --version 2
+```
+
+Для отката в этом же реестре верните алиас на v1.
+
+```powershell
+& $py -c "from mlflow import MlflowClient; MlflowClient().set_registered_model_alias('vacancy_grade', 'champion', '1')"
+```
+
+При каждом сравнении MLflow сохраняет версии и ID запусков обучения, хеш проверенных входов с ответами, Macro-F1, матрицу ошибок и прогнозы по ID. Веса и ответы в архиве уже известны. Эта проверка воспроизводит решение о выпуске на прежнем наборе.
+
+Для работы с исходным реестром и данными DVC откройте новый терминал. Без `--data` скрипт читает `data/gold`. По умолчанию он подключается к `http://127.0.0.1:5000` и при успехе меняет `champion` в этом реестре.
+
 ## Данные и окружение
 
 Для запуска нужны Git, uv и Python 3.12. Команды выполняются из корня проекта в PowerShell. Переменная `DVC_STORAGE` указывает на локальный каталог с объектами DVC. Путь к нему и содержимое вакансий в Git не попадают.

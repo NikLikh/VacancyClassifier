@@ -8,7 +8,6 @@ from subprocess import check_output
 import mlflow
 import numpy as np
 import pandas as pd
-import torch
 import yaml
 from sklearn.model_selection import GroupShuffleSplit
 
@@ -16,17 +15,26 @@ CLASSES = ['intern', 'junior', 'middle', 'senior', 'lead']
 COLUMNS = ['title', 'description_text', 'it_area', 'experience_min', 'experience_max']
 
 
+def load_gold(data: Path) -> pd.DataFrame:
+    inputs = pd.read_json(data / 'gold/inputs.json')
+    labels = pd.read_json(data / 'gold/labels.json')[['id', 'grade']]
+    for name, frame in [('inputs', inputs), ('labels', labels)]:
+        if frame['id'].isna().any() or not frame['id'].is_unique:
+            raise ValueError(f'{name}.json содержит пустые или повторяющиеся ID')
+    gold = inputs.merge(labels, on='id', validate='one_to_one')
+    if len(inputs) != len(gold) or len(labels) != len(gold):
+        raise ValueError('ID контрольных вакансий не совпадают')
+    if set(gold['grade']) != set(CLASSES):
+        raise ValueError('Контрольный набор должен содержать все пять грейдов без посторонних меток')
+    return gold
+
+
 def split_data(data: Path, seed: int) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     if json.loads(check_output([sys.executable, '-m', 'dvc', 'status', '--json'])):
         raise ValueError('Изменились данные. Проверьте dvc status.')
 
     train = pd.read_json(data / 'processed/train.jsonl', lines=True)
-    inputs = pd.read_json(data / 'gold/inputs.json')
-    labels = pd.read_json(data / 'gold/labels.json')[['id', 'grade']]
-    gold = inputs.merge(labels, on='id', validate='one_to_one')
-    if len(inputs) != len(gold) or len(labels) != len(gold):
-        raise ValueError('ID контрольных вакансий не совпадают')
-
+    gold = load_gold(data)
     split = GroupShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)
     fit, valid = next(split.split(train, groups=train['company']))
     return train.iloc[fit], train.iloc[valid], gold
@@ -59,8 +67,9 @@ def linear_proba(linear, frame: pd.DataFrame) -> np.ndarray:
     return linear.predict_proba(frame[COLUMNS])[:, order]
 
 
-@torch.no_grad()
 def bert_proba(bert, frame: pd.DataFrame, max_length: int = 768) -> np.ndarray:
+    import torch
+
     model, tokenizer = bert['model'], bert['tokenizer']
     model.eval()
     order = [model.config.label2id[name] for name in CLASSES]
@@ -70,7 +79,8 @@ def bert_proba(bert, frame: pd.DataFrame, max_length: int = 768) -> np.ndarray:
         tokens = tokenizer(
             *texts, padding=True, truncation='only_second', max_length=max_length, return_tensors='pt'
         )
-        logits = model(**tokens.to(model.device)).logits
+        with torch.no_grad():
+            logits = model(**tokens.to(model.device)).logits
         output.append(logits.softmax(-1).cpu().numpy()[:, order])
     return np.vstack(output)
 
