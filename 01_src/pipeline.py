@@ -1,4 +1,4 @@
-"""Сравнение двух версий vacancy_grade на одних и тех же вакансиях."""
+"""Выпуск версии vacancy_grade, если её Macro-F1 не ниже текущего."""
 
 import argparse
 import hashlib
@@ -10,10 +10,7 @@ from pathlib import Path
 import mlflow
 import pandas as pd
 from sklearn.metrics import confusion_matrix, f1_score
-
-from vacancy_grade import CLASSES, COLUMNS, load_gold
-
-MODEL = 'vacancy_grade'
+from vacancy_grade import CLASSES, COLUMNS, MODEL, load_gold
 
 
 def register_models(data: Path) -> None:
@@ -77,16 +74,17 @@ def compare(gold: pd.DataFrame, version: str) -> str:
     mlflow.set_experiment(MODEL)
     with mlflow.start_run(run_name=f'evaluate-v{version}', tags={'eval_version': fingerprint(gold)}) as trial:
         mlflow.log_params({'baseline': baseline, 'candidate': version, 'eval_rows': len(gold)})
-        results = gold[['id', 'grade']].copy()
         base_pred, baseline_run = evaluate(gold, baseline)
-        pred, candidate_run = (base_pred, baseline_run) if baseline == version else evaluate(gold, version)
-        results['baseline'] = base_pred
-        results['prediction'] = pred
+        if baseline == version:
+            pred, candidate_run = base_pred, baseline_run
+        else:
+            pred, candidate_run = evaluate(gold, version)
+        results = gold[['id', 'grade']].assign(baseline=base_pred, prediction=pred)
         mlflow.set_tags({'baseline_run': baseline_run, 'candidate_run': candidate_run})
-        y = results['grade']
-        threshold = f1_score(y, results['baseline'], labels=CLASSES, average='macro')
-        score = f1_score(y, results['prediction'], labels=CLASSES, average='macro')
-        matrix = confusion_matrix(y, results['prediction'], labels=CLASSES)
+        y = gold['grade']
+        threshold = f1_score(y, base_pred, labels=CLASSES, average='macro')
+        score = f1_score(y, pred, labels=CLASSES, average='macro')
+        matrix = confusion_matrix(y, pred, labels=CLASSES)
         mlflow.log_metrics({'baseline_macro_f1': threshold, 'macro_f1': score})
         mlflow.log_dict(results.to_dict(orient='records'), 'predictions.json')
         mlflow.log_dict({'classes': CLASSES, 'matrix': matrix.tolist()}, 'confusion_matrix.json')
@@ -114,8 +112,11 @@ def publish(run_id: str) -> None:
     print(f'{MODEL}@champion = v{version}')
 
 
-def run(data: Path, version: str) -> None:
-    run_id = compare(prepare(data), version)
+def run(data: Path, version: str, register: bool = False) -> None:
+    gold = prepare(data)
+    if register:
+        register_models(data)
+    run_id = compare(gold, version)
     check_run(run_id)
     publish(run_id)
 
@@ -124,9 +125,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version', required=True, type=int, help='Номер версии в MLflow Registry')
     parser.add_argument('--data', type=Path, default=Path('data'), help='Каталог с папкой gold')
+    parser.add_argument('--register', action='store_true', help='Зарегистрировать модели из архива перед оценкой')
     args = parser.parse_args()
     mlflow.set_tracking_uri(os.getenv('MLFLOW_TRACKING_URI', 'http://127.0.0.1:5000'))
     try:
-        run(args.data, str(args.version))
+        run(args.data, str(args.version), args.register)
     except (ValueError, FileNotFoundError) as error:
         parser.exit(1, f'{error}\n')

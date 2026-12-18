@@ -1,7 +1,9 @@
-"""Общая выборка RuBERT и ансамбля. Входные тексты уже очищены от грейда."""
+"""Подготовка вакансий, оценка моделей и прогноз ансамбля."""
 
 import json
+import os
 import sys
+from importlib.metadata import version
 from pathlib import Path
 from subprocess import check_output
 
@@ -9,10 +11,18 @@ import mlflow
 import numpy as np
 import pandas as pd
 import yaml
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 from sklearn.model_selection import GroupShuffleSplit
 
+MODEL = 'vacancy_grade'
 CLASSES = ['intern', 'junior', 'middle', 'senior', 'lead']
 COLUMNS = ['title', 'description_text', 'it_area', 'experience_min', 'experience_max']
+
+
+def check_data(data: Path) -> None:
+    status = check_output([sys.executable, '-m', 'dvc', 'status', '--json'], cwd=data.parent)
+    if json.loads(status):
+        raise ValueError('Данные отличаются от снимка DVC. Проверьте dvc status.')
 
 
 def load_gold(data: Path) -> pd.DataFrame:
@@ -30,9 +40,7 @@ def load_gold(data: Path) -> pd.DataFrame:
 
 
 def split_data(data: Path, seed: int) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    if json.loads(check_output([sys.executable, '-m', 'dvc', 'status', '--json'])):
-        raise ValueError('Изменились данные. Проверьте dvc status.')
-
+    check_data(data)
     train = pd.read_json(data / 'processed/train.jsonl', lines=True)
     gold = load_gold(data)
     split = GroupShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)
@@ -93,6 +101,39 @@ def vote(linear: np.ndarray, bert: np.ndarray, weight: float) -> np.ndarray:
 def data_version(data: Path, name: str) -> str:
     pointer = (data / f'{name}.dvc').read_text(encoding='utf-8')
     return yaml.safe_load(pointer)['outs'][0]['md5']
+
+
+def set_experiment():
+    mlflow.set_tracking_uri(os.getenv('MLFLOW_TRACKING_URI', 'http://127.0.0.1:5000'))
+    return mlflow.set_experiment(MODEL)
+
+
+def training_tags(data: Path, dataset: str) -> dict[str, str]:
+    return {
+        'mlflow.source.git.commit': check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
+        'git_dirty': 'true' if check_output(['git', 'status', '--porcelain']) else 'false',
+        'data_version': data_version(data, dataset),
+        'eval_version': data_version(data, 'gold'),
+    }
+
+
+def requirements(packages: list[str]) -> list[str]:
+    return [f'{name}=={version(name)}' for name in packages]
+
+
+def evaluate_predictions(y, pred) -> tuple[dict[str, float], pd.DataFrame]:
+    metrics = {
+        'macro_f1': f1_score(y, pred, labels=CLASSES, average='macro'),
+        'accuracy': accuracy_score(y, pred),
+    }
+    matrix = confusion_matrix(y, pred, labels=CLASSES)
+    return metrics, pd.DataFrame(matrix, index=CLASSES, columns=CLASSES)
+
+
+def log_results(metrics: dict, matrix: pd.DataFrame, results: pd.DataFrame) -> None:
+    mlflow.log_metrics(metrics)
+    mlflow.log_dict(matrix.to_dict(orient='split'), 'confusion_matrix.json')
+    mlflow.log_text(json.dumps(results.to_dict(orient='records'), indent=2), 'predictions.json')
 
 
 class GradeEnsemble(mlflow.pyfunc.PythonModel):
