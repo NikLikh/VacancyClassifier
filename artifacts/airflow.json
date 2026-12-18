@@ -1,0 +1,82 @@
+{
+  "dag_id": "vacancy_grade",
+  "downstream": {
+    "prepare": [
+      "evaluate"
+    ],
+    "evaluate": [
+      "validate"
+    ],
+    "validate": [
+      "publish"
+    ],
+    "publish": []
+  },
+  "runs": [
+    {
+      "dag_run_id": "release_v2",
+      "state": "success",
+      "version": 2,
+      "tasks": {
+        "prepare": "success",
+        "evaluate": "success",
+        "validate": "success",
+        "publish": "success"
+      },
+      "attempts": {
+        "prepare": 1,
+        "evaluate": 1,
+        "validate": 2,
+        "publish": 1
+      },
+      "mlflow_run_id": "a15b9972d3c74b19b4c4f17ac2f91d6c",
+      "baseline": 1,
+      "baseline_macro_f1": 0.714078,
+      "macro_f1": 0.770616
+    },
+    {
+      "dag_run_id": "reject_lgbm",
+      "state": "failed",
+      "version": 3,
+      "tasks": {
+        "prepare": "success",
+        "evaluate": "success",
+        "validate": "failed",
+        "publish": "upstream_failed"
+      },
+      "attempts": {
+        "prepare": 1,
+        "evaluate": 1,
+        "validate": 1,
+        "publish": 0
+      },
+      "mlflow_run_id": "e5480288f6ec434c85d8f80fe077aadf",
+      "baseline": 2,
+      "baseline_macro_f1": 0.770616,
+      "macro_f1": 0.684205
+    },
+    {
+      "dag_run_id": "repeat_v2",
+      "state": "success",
+      "version": 2,
+      "tasks": {
+        "prepare": "success",
+        "evaluate": "success",
+        "validate": "success",
+        "publish": "success"
+      },
+      "attempts": {
+        "prepare": 1,
+        "evaluate": 1,
+        "validate": 1,
+        "publish": 1
+      },
+      "mlflow_run_id": "1152005e1c4f426b926b1dcacda0271f",
+      "baseline": 2,
+      "baseline_macro_f1": 0.770616,
+      "macro_f1": 0.770616
+    }
+  ],
+  "champion": 2,
+  "eval_rows": 75
+}

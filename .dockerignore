@@ -1,0 +1,5 @@
+*
+!pyproject.toml
+!uv.lock
+!pipeline.py
+!vacancy_grade.py

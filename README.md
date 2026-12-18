@@ -21,12 +21,9 @@ $env:MLFLOW_REGISTRY_URI = $env:MLFLOW_TRACKING_URI
 @'
 import os
 from pathlib import Path
-from mlflow import MlflowClient
+from pipeline import register_models
 
-client = MlflowClient()
-client.create_registered_model('vacancy_grade')
-for path in sorted((Path(os.environ['GRADE_DIR']) / 'models').iterdir()):
-    client.create_model_version('vacancy_grade', path.as_uri())
+register_models(Path(os.environ['GRADE_DIR']))
 '@ | & $py -X utf8 -
 ```
 
@@ -46,6 +43,31 @@ for path in sorted((Path(os.environ['GRADE_DIR']) / 'models').iterdir()):
 При каждом сравнении MLflow сохраняет версии и ID запусков обучения, хеш проверенных входов с ответами, Macro-F1, матрицу ошибок и прогнозы по ID. Веса и ответы в архиве уже известны. Эта проверка воспроизводит решение о выпуске на прежнем наборе.
 
 Для работы с исходным реестром и данными DVC откройте новый терминал. Без `--data` скрипт читает `data/gold`. По умолчанию он подключается к `http://127.0.0.1:5000` и при успехе меняет `champion` в этом реестре.
+
+## Проверка в Airflow
+
+Нужны Docker Compose и тот же распакованный архив. В переменной `GRADE_DIR` укажите каталог с папками `gold` и `models`. Можно задать путь в локальном файле `.env`. Контейнер читает файлы архива без права записи. Airflow и его локальный реестр MLflow хранят состояние в томе `airflow_home`. Алиасы основного реестра не меняются.
+
+```powershell
+docker compose up -d --build airflow
+docker compose logs -f airflow
+```
+
+Когда появится `Airflow is ready`, закройте просмотр логов через Ctrl+C. Откройте [Airflow](http://127.0.0.1:8086) и выберите DAG `vacancy_grade`. Для входа под пользователем `admin` используйте пароль из `docker compose exec airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated`.
+
+Запускайте DAG вручную через Trigger. Дождитесь окончания каждого прогона перед следующим.
+
+| Параметр version | Что проверяем |
+|---|---|
+| 2 | Ансамбль проходит порог v1. Задача publish назначает v2 алиас champion. |
+| 3 | LightGBM уступает ансамблю. Задача validate завершается с ошибкой, publish не запускается. |
+| 2 | Повторный прогон сохраняет v2. |
+
+В графе четыре задачи. `prepare` проверяет ID и поля, регистрирует модели из архива и передаёт хеш набора. `evaluate` сверяет хеш, сравнивает версии и возвращает ID запуска MLflow. `validate` проверяет Macro-F1. `publish` меняет алиас только после успешной проверки. Тексты вакансий не попадают в XCom.
+
+[Результаты трёх запусков](artifacts/airflow.json) содержат зависимости, состояния задач и ID экспериментов в контейнере. При первом запуске `release_v2` имя аргумента `run_id` совпало со служебным именем Airflow. После переименования в `mlflow_id` повторили только `validate` и `publish`. Повторная оценка модели не потребовалась. В `reject_lgbm` проверка отклонила 0,6842 при пороге 0,7706. В `repeat_v2` все четыре задачи прошли с первой попытки.
+
+Остановить Airflow с сохранением истории можно командой `docker compose down`.
 
 ## Данные и окружение
 
