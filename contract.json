@@ -1,7 +1,12 @@
 {
-  "version": "1.1.0",
+  "version": "2.0.0",
   "kind": "cli",
   "purpose": "Проверка качества классификатора грейдов и смена рабочей версии в MLflow.",
+  "migration": {
+    "upgrade": "Заменить pipeline.py на 01_src/pipeline.py в команде запуска из корня проекта.",
+    "rollback": "Вернуть предыдущий коммит и запускать pipeline.py без --register.",
+    "cutover": "С версии 2.0.0 скрипт доступен только в 01_src. Имя DAG и формат архива не меняются."
+  },
   "interfaces": {
     "airflow": {
       "source": "dags/vacancy_grade.py",
@@ -9,9 +14,9 @@
       "example": "docker compose exec airflow airflow dags trigger vacancy_grade"
     },
     "pipeline": {
-      "source": "pipeline.py",
-      "description": "Читает gold/inputs.json и gold/labels.json из каталога --data. При снижении Macro-F1 завершает работу с ошибкой и сохраняет текущий алиас champion.",
-      "example": "uv run --locked --extra bert --extra lgbm python pipeline.py --version 2"
+      "source": "01_src/pipeline.py",
+      "description": "Сравнивает --version с champion (по умолчанию v1) на выборке из каталога --data/gold. При снижении Macro-F1 возвращает код 1 и сохраняет champion. Флаг --register перед сравнением регистрирует три модели из архива.",
+      "example": "uv run --locked --extra bert --extra lgbm python 01_src/pipeline.py --version 2"
     }
   },
   "uses": []
