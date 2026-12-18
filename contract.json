@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "kind": "cli",
+  "purpose": "Проверка качества классификатора грейдов и смена рабочей версии в MLflow.",
+  "interfaces": {
+    "pipeline": {
+      "source": "pipeline.py",
+      "description": "Читает gold/inputs.json и gold/labels.json из каталога --data. При снижении Macro-F1 завершает работу с ошибкой и сохраняет текущий алиас champion.",
+      "example": "uv run --locked --extra bert --extra lgbm python pipeline.py --version 2"
+    }
+  },
+  "uses": []
+}
