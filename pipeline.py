@@ -16,12 +16,34 @@ from vacancy_grade import CLASSES, COLUMNS, load_gold
 MODEL = 'vacancy_grade'
 
 
+def register_models(data: Path) -> None:
+    """Восстановить версии из распакованного архива в локальном реестре."""
+    client = mlflow.MlflowClient()
+    existing = client.search_model_versions(f"name='{MODEL}'")
+    sources = {int(item.version): item.source for item in existing}
+    if not existing and not client.search_registered_models(f"name='{MODEL}'"):
+        client.create_registered_model(MODEL)
+    for version in (1, 2, 3):
+        path = (data / 'models' / str(version)).resolve()
+        if not (path / 'MLmodel').is_file():
+            raise FileNotFoundError(f'Нет модели MLflow в {path}')
+        if version not in sources:
+            item = client.create_model_version(MODEL, path.as_uri())
+            sources[int(item.version)] = item.source
+        if sources.get(version) != path.as_uri():
+            raise ValueError(f'В реестре другой источник для v{version}. Проверьте путь к архиву.')
+
+
 def prepare(data: Path) -> pd.DataFrame:
     gold = load_gold(data)
     missing = set(COLUMNS) - set(gold.columns)
     if missing:
         raise ValueError(f'В inputs.json нет полей {sorted(missing)}')
     return gold[['id', *COLUMNS, 'grade']].sort_values('id').reset_index(drop=True)
+
+
+def fingerprint(gold: pd.DataFrame) -> str:
+    return hashlib.sha256(json.dumps(gold.to_dict(orient='records')).encode()).hexdigest()
 
 
 def evaluate(gold: pd.DataFrame, version: str) -> tuple[pd.Series, str]:
@@ -50,18 +72,10 @@ def current_version() -> str:
     return str(aliases.get('champion', '1'))
 
 
-def publish(version: str, baseline: str) -> None:
-    if current_version() != baseline:
-        raise RuntimeError('За время оценки изменилась рабочая версия. Повторите сравнение.')
-    mlflow.MlflowClient().set_registered_model_alias(MODEL, 'champion', version)
-
-
-def run(data: Path, version: str) -> None:
-    gold = prepare(data)
+def compare(gold: pd.DataFrame, version: str) -> str:
     baseline = current_version()
-    digest = hashlib.sha256(json.dumps(gold.to_dict(orient='records')).encode()).hexdigest()
     mlflow.set_experiment(MODEL)
-    with mlflow.start_run(run_name=f'evaluate-v{version}', tags={'eval_version': digest}) as trial:
+    with mlflow.start_run(run_name=f'evaluate-v{version}', tags={'eval_version': fingerprint(gold)}) as trial:
         mlflow.log_params({'baseline': baseline, 'candidate': version, 'eval_rows': len(gold)})
         results = gold[['id', 'grade']].copy()
         base_pred, baseline_run = evaluate(gold, baseline)
@@ -78,9 +92,32 @@ def run(data: Path, version: str) -> None:
         mlflow.log_dict({'classes': CLASSES, 'matrix': matrix.tolist()}, 'confusion_matrix.json')
         print(f'{len(gold)} вакансий, запуск {trial.info.run_id}')
         print(f'Macro-F1  v{baseline} {threshold:.4f}, v{version} {score:.4f}', flush=True)
-        validate(score, threshold)
-        publish(version, baseline)
-        print(f'{MODEL}@champion = v{version}')
+        return trial.info.run_id
+
+
+def check_run(run_id: str) -> None:
+    metrics = mlflow.get_run(run_id).data.metrics
+    with mlflow.start_run(run_id=run_id):
+        validate(metrics['macro_f1'], metrics['baseline_macro_f1'])
+        mlflow.set_tag('quality_gate', 'passed')
+
+
+def publish(run_id: str) -> None:
+    trial = mlflow.get_run(run_id)
+    if trial.info.status != 'FINISHED' or trial.data.tags.get('quality_gate') != 'passed':
+        raise ValueError('Версия не прошла проверку качества')
+    version = trial.data.params['candidate']
+    current = current_version()
+    if current != version and current != trial.data.params['baseline']:
+        raise RuntimeError('За время оценки изменилась рабочая версия. Повторите сравнение.')
+    mlflow.MlflowClient().set_registered_model_alias(MODEL, 'champion', version)
+    print(f'{MODEL}@champion = v{version}')
+
+
+def run(data: Path, version: str) -> None:
+    run_id = compare(prepare(data), version)
+    check_run(run_id)
+    publish(run_id)
 
 
 if __name__ == '__main__':

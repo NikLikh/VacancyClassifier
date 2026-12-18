@@ -1,0 +1,36 @@
+services:
+  airflow:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM apache/airflow:slim-3.4.1-python3.12
+        USER root
+        RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && apt-get clean \
+            && mkdir /opt/grade && chown airflow:root /opt/grade
+        USER airflow
+        WORKDIR /opt/grade
+        COPY --chown=airflow:root pyproject.toml uv.lock ./
+        RUN --mount=type=cache,target=/tmp/.cache/uv,uid=50000 \
+            UV_CONCURRENT_DOWNLOADS=2 uv sync --frozen --no-dev --extra bert --extra lgbm
+        RUN uv pip install --python .venv/bin/python pendulum==3.3.0
+        COPY pipeline.py vacancy_grade.py ./
+        WORKDIR /opt/airflow
+    command: standalone
+    ports:
+      - "127.0.0.1:8086:8080"
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__PARALLELISM: "2"
+      MLFLOW_TRACKING_URI: sqlite:////opt/airflow/mlflow.db
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      HF_HUB_OFFLINE: "1"
+      OMP_NUM_THREADS: "2"
+      PYTHONPATH: /opt/grade
+    volumes:
+      - airflow_home:/opt/airflow
+      - ./dags:/opt/airflow/dags:ro
+      - ${GRADE_DIR:?Set GRADE_DIR to the unpacked archive}:/opt/grade/data:ro
+
+volumes:
+  airflow_home:
