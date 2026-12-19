@@ -6,6 +6,10 @@ __pycache__/
 .ipynb_checkpoints/
 .ruff_cache/
 .pytest_cache/
+.coverage
+*.db-journal
+*.db-shm
+*.db-wal
 mlruns/
 mlartifacts/
 *.db

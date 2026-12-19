@@ -43,18 +43,22 @@ def fingerprint(gold: pd.DataFrame) -> str:
     return hashlib.sha256(json.dumps(gold.to_dict(orient='records')).encode()).hexdigest()
 
 
+def predict(model, frame: pd.DataFrame) -> pd.Series:
+    # У LightGBM нижняя граница стажа целая, у ансамбля вещественная.
+    schema = model.metadata.get_input_schema()
+    types = dict(zip(schema.input_names(), schema.pandas_types(), strict=True))
+    pred = pd.Series(model.predict(frame[COLUMNS].astype(types)), index=frame.index)
+    if not pred.isin(CLASSES).all():
+        raise ValueError('Модель вернула неизвестный грейд')
+    return pred
+
+
 def evaluate(gold: pd.DataFrame, version: str) -> tuple[pd.Series, str]:
     model = mlflow.pyfunc.load_model(f'models:/{MODEL}/{version}')
     run_id = model.metadata.run_id
     if not run_id:
         raise ValueError(f'У версии {version} нет ссылки на запуск обучения в MLflow')
-    # У LightGBM нижняя граница стажа целая, у ансамбля вещественная.
-    schema = model.metadata.get_input_schema()
-    types = dict(zip(schema.input_names(), schema.pandas_types(), strict=True))
-    pred = pd.Series(model.predict(gold[COLUMNS].astype(types)), index=gold.index)
-    if not pred.isin(CLASSES).all():
-        raise ValueError(f'Версия {version} вернула неизвестный грейд')
-    return pred, run_id
+    return predict(model, gold), run_id
 
 
 def validate(score: float, baseline: float) -> None:
@@ -62,6 +66,10 @@ def validate(score: float, baseline: float) -> None:
         raise ValueError('Выпуск заблокирован. Не удалось вычислить Macro-F1')
     if score < baseline:
         raise ValueError(f'Выпуск заблокирован. Macro-F1 {score:.4f} ниже порога {baseline:.4f}')
+
+
+def macro_f1(expected, predicted) -> float:
+    return float(f1_score(expected, predicted, labels=CLASSES, average='macro'))
 
 
 def current_version() -> str:
@@ -82,8 +90,8 @@ def compare(gold: pd.DataFrame, version: str) -> str:
         results = gold[['id', 'grade']].assign(baseline=base_pred, prediction=pred)
         mlflow.set_tags({'baseline_run': baseline_run, 'candidate_run': candidate_run})
         y = gold['grade']
-        threshold = f1_score(y, base_pred, labels=CLASSES, average='macro')
-        score = f1_score(y, pred, labels=CLASSES, average='macro')
+        threshold = macro_f1(y, base_pred)
+        score = macro_f1(y, pred)
         matrix = confusion_matrix(y, pred, labels=CLASSES)
         mlflow.log_metrics({'baseline_macro_f1': threshold, 'macro_f1': score})
         mlflow.log_dict(results.to_dict(orient='records'), 'predictions.json')

@@ -3,3 +3,4 @@
 !uv.lock
 !01_src/pipeline.py
 !01_src/vacancy_grade.py
+!01_src/app.py
