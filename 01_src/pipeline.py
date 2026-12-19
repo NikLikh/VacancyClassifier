@@ -1,4 +1,4 @@
-"""Выпуск версии vacancy_grade, если её Macro-F1 не ниже текущего."""
+"""Сравнить Macro-F1 двух моделей и выпустить кандидата, если он не уступает текущей версии."""
 
 import argparse
 import hashlib
@@ -14,7 +14,6 @@ from vacancy_grade import CLASSES, COLUMNS, MODEL, load_gold
 
 
 def register_models(data: Path) -> None:
-    """Восстановить версии из распакованного архива в локальном реестре."""
     client = mlflow.MlflowClient()
     existing = client.search_model_versions(f"name='{MODEL}'")
     sources = {int(item.version): item.source for item in existing}
@@ -44,7 +43,7 @@ def fingerprint(gold: pd.DataFrame) -> str:
 
 
 def predict(model, frame: pd.DataFrame) -> pd.Series:
-    # У LightGBM нижняя граница стажа целая, у ансамбля вещественная.
+    # Для experience_min LightGBM ждёт int, ансамбль - float.
     schema = model.metadata.get_input_schema()
     types = dict(zip(schema.input_names(), schema.pandas_types(), strict=True))
     pred = pd.Series(model.predict(frame[COLUMNS].astype(types)), index=frame.index)
