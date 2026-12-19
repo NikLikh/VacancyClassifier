@@ -1,73 +1,111 @@
 # Грейд ИТ-вакансии
 
-Когда работодатель не указывает грейд, соискатель может оценить уровень позиции по заголовку, описанию, направлению и требуемому стажу. Модель выбирает один из пяти классов от Intern до Team Lead. Для проверки мы скрыли прямые упоминания грейда.
+Соискатель видит обязанности и требования к опыту, но работодатель пропустил грейд. Сервис оценивает уровень вакансии по заголовку, описанию, ИТ-специализации и границам стажа. Вариант В по заданию курса, локальная классификация на CPU.
 
-На 75 контрольных вакансиях ансамбль дал на четыре верных ответа больше, чем логистическая регрессия. Каждый класс представлен 15 вакансиями крупных работодателей. Эти же объявления использовались при настройке фильтров. Для оценки качества на новых вакансиях нужен отдельный срез.
+На 75 вакансиях с замаскированным грейдом ансамбль верно восстановил 58 меток, логистическая регрессия - 54. [Паспорт проекта](project_passport.md) содержит версии, результаты и разбор ошибок.
 
-| Модель | Верных ответов | Macro-F1 |
-|---|---:|---:|
-| Логистическая регрессия (v1) | 54 | 0,714 |
-| Ансамбль (v2) | 58 | 0,771 |
-| LightGBM (v3) | 52 | 0,684 |
-| RuBERT-tiny2, 3 эпохи | 43 | 0,560 |
-| RuBERT-tiny2, 8-я эпоха из 10 | 54 | 0,721 |
-| RuBERT-tiny2, 16-я эпоха из 50 | 54 | 0,723 |
-| Логистическая регрессия на разбиении RuBERT | 54 | 0,717 |
+## Запуск API
 
-## Проверка выпуска на CPU
+Нужны Docker с Linux-контейнерами, Docker Compose и архив `vacancy_grade.zip` (107 МиБ) из комплекта сдачи. В нём три модели MLflow в `models/` и контрольная выборка в `gold/`. Для первой сборки нужен доступ к реестрам пакетов. Модели работают без сети и GPU. Проверено на x86-64 с 16 ГиБ памяти, доступной Docker.
 
-Нужны uv, Python 3.12 и архив `vacancy_grade.zip` от автора. Каталог `gold/` содержит входы и метки, `models/` - три модели MLflow. Загружайте только доверенные веса. Выполняйте команды в PowerShell из корня проекта.
-
-Укажите полный путь к архиву в `GRADE_ZIP`. Команды ниже распакуют его в новый каталог `vacancy_grade` рядом с архивом. Оставьте распакованные файлы на месте, поскольку реестр хранит пути к ним.
+Команды ниже выполняются в PowerShell из корня репозитория. Задайте `GRADE_ZIP` как полный путь к доверенному архиву. Распакуйте его один раз. Если архив уже распакован, достаточно указать `GRADE_DIR` в переменных окружения. Для Docker Compose путь также можно записать в `.env` по [шаблону](.env.example).
 
 ```powershell
-uv sync --locked --no-dev --extra bert --extra lgbm
-$py = (Resolve-Path .venv/Scripts/python.exe).Path
 $env:GRADE_DIR = Join-Path (Split-Path -Parent $env:GRADE_ZIP) 'vacancy_grade'
 Expand-Archive -LiteralPath $env:GRADE_ZIP -DestinationPath $env:GRADE_DIR
-$env:MLFLOW_TRACKING_URI = 'sqlite:///' + $env:GRADE_DIR.Replace('\', '/') + '/mlflow.db'
-$env:MLFLOW_REGISTRY_URI = $env:MLFLOW_TRACKING_URI
 ```
 
-[Скрипт выпуска](01_src/pipeline.py) сравнивает кандидата с версией под алиасом `champion`. До первой публикации порог задаёт v1. Если Macro-F1 на тех же вакансиях ниже порога, скрипт возвращает код 1 и оставляет текущую версию. Метрики сравниваются без округления.
+В новом реестре первая команда выпуска сравнивает v2 с v1. Если качество не снизилось, MLflow назначает v2 алиас `champion`. [Сервис](01_src/app.py) загружает выбранную версию при старте.
 
 ```powershell
-& $py 01_src/pipeline.py --data $env:GRADE_DIR --register --version 3
-& $py 01_src/pipeline.py --data $env:GRADE_DIR --version 2
+docker compose build api
+docker compose run --rm --no-deps api python /opt/grade/pipeline.py --register --data /opt/grade/data --version 2
+docker compose up -d api
+docker compose logs -f api
 ```
 
-Первая команда регистрирует модели и отклоняет LightGBM. Вторая назначает ансамблю алиас `champion`. Для следующих сравнений `--register` не нужен. MLflow сохраняет версии моделей, ID запусков обучения, хеш выборки, метрики, матрицу ошибок и прогнозы по ID.
-
-Чтобы вернуть v1 в этом же реестре, выполните
+После `Application startup complete` нажмите Ctrl+C, чтобы выйти из просмотра логов. [Схема API](http://127.0.0.1:8008/docs) доступна на том же порту. Для проверки возьмём вакансию AQA Python из [набора запросов](eval/cases.jsonl).
 
 ```powershell
-& $py -c "from mlflow import MlflowClient; MlflowClient().set_registered_model_alias('vacancy_grade', 'champion', '1')"
+$url = 'http://127.0.0.1:8008'
+Invoke-RestMethod "$url/health"
+Invoke-RestMethod "$url/version"
+$case = Get-Content -Encoding utf8 eval/cases.jsonl | ConvertFrom-Json | Where-Object id -eq '167605'
+$body = $case.input | ConvertTo-Json -Compress
+Invoke-RestMethod "$url/predict" -Method Post -ContentType 'application/json; charset=utf-8' -Body $body
 ```
 
-Без `--data` скрипт читает `data/gold`. Если `MLFLOW_TRACKING_URI` не задан, он обращается к `http://127.0.0.1:5000` и при успехе меняет алиас в этом реестре.
+У v2 ответ содержит `grade=middle`, `model_version=2` и уникальный `request_id`. Модель принимает текст без прямых указаний на грейд. Стаж задаётся в целых годах. Пропущенная верхняя граница означает отсутствие ограничения. Нулевой стаж передаётся числом 0.
+
+## Выпуск и откат
+
+[Пайплайн](01_src/pipeline.py) сравнивает кандидата с текущей версией по Macro-F1 на одних и тех же 75 вакансиях. До первого выпуска порог задаёт v1. Сравнение идёт без округления. При результате ниже порога команда возвращает код 1, алиас не меняется.
+
+Чтобы посмотреть результаты последнего сравнения и журналы запросов, выполните
+
+```powershell
+docker compose exec -T api python -c "import mlflow; print(mlflow.search_runs(experiment_names=['vacancy_grade'], max_results=1)[['run_id', 'status', 'metrics.macro_f1']])"
+docker compose logs --tail 10 api
+```
+
+Для отката переключите алиас, перезапустите API и повторите три запроса выше. У v1 тот же пример получает `grade=senior`.
+
+```powershell
+docker compose exec -T api python -c "from mlflow import MlflowClient; MlflowClient().set_registered_model_alias('vacancy_grade', 'champion', '1')"
+docker compose restart api
+```
+
+Чтобы вернуть v2, повторите команду выпуска с `--version 2` или запустите DAG. После публикации нужен `docker compose restart api`. API загружает модель один раз при старте.
 
 ## Airflow
 
-Для Docker Compose достаточно распакованного архива. Задайте `GRADE_DIR` в PowerShell или в локальном `.env`. Контейнер читает архив без права записи. История Airflow и отдельный реестр MLflow хранятся в томе `airflow_home`.
+API и [DAG vacancy_grade](dags/vacancy_grade.py) используют один реестр MLflow в томе `registry`. История заданий хранится в `airflow_home`. Каталог `GRADE_DIR` смонтирован только для чтения. Локальный MLflow на порту 5000 работает отдельно.
 
 ```powershell
 docker compose up -d --build airflow
 docker compose logs -f airflow
 ```
 
-После сообщения `Airflow is ready` нажмите Ctrl+C. Откройте [Airflow](http://127.0.0.1:8086) под именем `admin`. Пароль покажет команда `docker compose exec airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated`.
+После `Airflow is ready` нажмите Ctrl+C. Откройте [Airflow](http://127.0.0.1:8086) под именем `admin`. Пароль можно посмотреть командой `docker compose exec airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated`.
 
-В [DAG vacancy_grade](dags/vacancy_grade.py) задача `prepare` проверяет ID и поля, регистрирует модели и передаёт хеш выборки. Задача `evaluate` сверяет хеш и возвращает ID сравнения в MLflow. После успешной проверки Macro-F1 в `validate` задача `publish` меняет алиас. Тексты вакансий в XCom не передаются.
+Задача `prepare` проверяет ID и поля и передаёт хеш выборки. Задача `evaluate` сверяет хеш, получает прогнозы и возвращает ID запуска MLflow. После проверки порога в `validate` задача `publish` меняет алиас. Тексты вакансий в XCom не передаются.
 
-Запускайте DAG через Trigger по одному разу для каждого значения `version`. [Результаты трёх запусков](artifacts/airflow.json) можно сверить с таблицей.
+Для повторения [трёх запусков](artifacts/airflow.json) начните с v1. Через Trigger по очереди передайте `version` 2, 3 и снова 2. На втором запуске ожидается ошибка валидации LightGBM. Дождитесь завершения каждого запуска. Команда `docker compose down` остановит оба сервиса с сохранением томов.
 
-| version | Результат |
-|---:|---|
-| 2 | Ансамбль проходит порог v1 и получает алиас champion. |
-| 3 | LightGBM уступает ансамблю. validate возвращает ошибку, publish пропускается. |
-| 2 | При повторе все четыре задачи проходят, champion остаётся на v2. |
+## Тесты и CI
 
-В первом запуске имя аргумента `run_id` совпало со служебным именем Airflow. После замены на `mlflow_id` повторили только проверку и публикацию. Команда `docker compose down` останавливает Airflow с сохранением истории.
+В [GitHub Actions](.github/workflows/ci.yml) при push и pull request выполняются две проверки. Для них достаточно Python 3.12 и uv.
+
+```powershell
+uv sync --locked --no-dev --group test
+uv run --no-sync pytest -q -k "not quality_gate"
+uv run --no-sync pytest -q -k quality_gate
+```
+
+[Тесты](tests/test_grade.py) подменяют модель и проверяют контракт API и обработку ошибок. Проверка качества пересчитывает Macro-F1 по [сохранённым ответам](artifacts/quality.csv) и вызывает то же правило допуска, что и DAG. При смене модели ответы нужно обновить полным прогоном. CI не загружает веса или PyTorch.
+
+## Диагностика
+
+- Если Compose не видит данные, проверьте, что внутри `GRADE_DIR` есть папки `gold` и `models`. Не перемещайте архивные модели после регистрации.
+- Если при старте не найден `champion`, выполните команду выпуска в Docker. Регистрация в локальном реестре Windows не меняет реестр контейнера.
+- При 422 проверьте обязательные поля и границы стажа. При 503 найдите запрос по `X-Request-ID` в `docker compose logs api`. Проверьте версию и повторите запрос на известной вакансии. Если сбой повторяется после выпуска, верните v1.
+- Если занят порт 8008, задайте `API_PORT` в `.env`, пересоздайте контейнер API и замените порт в командах проверки.
+
+## Проверка без Docker
+
+В PowerShell с установленным uv и заданным `GRADE_DIR` можно создать отдельный реестр рядом с распакованными моделями. При первом запуске команда с v3 должна завершиться с кодом 1. Следующая команда выпустит v2.
+
+```powershell
+uv sync --locked --no-dev --extra bert --extra lgbm
+$py = (Resolve-Path .venv/Scripts/python.exe).Path
+$env:MLFLOW_TRACKING_URI = 'sqlite:///' + $env:GRADE_DIR.Replace('\', '/') + '/mlflow.db'
+$env:MLFLOW_REGISTRY_URI = $env:MLFLOW_TRACKING_URI
+& $py 01_src/pipeline.py --data $env:GRADE_DIR --register --version 3
+& $py 01_src/pipeline.py --data $env:GRADE_DIR --version 2
+& $py -m uvicorn app:app --app-dir 01_src --host 127.0.0.1 --port 8009 --no-access-log
+```
+
+В командах проверки замените порт на 8009. Без `--data` пайплайн читает `data/gold`. По умолчанию он подключается к `http://127.0.0.1:5000` и при успехе меняет алиас в этом реестре.
 
 ## Обучение
 
