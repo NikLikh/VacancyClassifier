@@ -1,0 +1,6 @@
+{"request_id": "7d45632858874a46b5d06238cc24b19b", "route": "/predict", "model_version": "1", "status": 200, "latency_ms": 5.48, "input_chars": 251, "prediction": "senior"}
+{"request_id": "ffb2ac24216941dc99a75ea48afd0076", "route": "/predict", "model_version": "1", "status": 200, "latency_ms": 6.96, "input_chars": 136, "prediction": "senior"}
+{"request_id": "c00fbe66f6994c029654fe94fca53f57", "route": "/predict", "model_version": "1", "status": 422, "latency_ms": 0.4, "input_chars": null, "prediction": null}
+{"request_id": "45c93936e0fe4b9895fbf47d97f91ea8", "route": "/predict", "model_version": "2", "status": 200, "latency_ms": 14.93, "input_chars": 251, "prediction": "middle"}
+{"request_id": "b9a3c448e8d2448ebce276fbb001dc7e", "route": "/predict", "model_version": "2", "status": 200, "latency_ms": 15.22, "input_chars": 136, "prediction": "senior"}
+{"request_id": "82d6929619714f6abcb9e77a5b71dd89", "route": "/predict", "model_version": "2", "status": 422, "latency_ms": 0.8, "input_chars": null, "prediction": null}
