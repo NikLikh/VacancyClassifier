@@ -1,11 +1,11 @@
 {
-  "version": "2.1.0",
+  "version": "2.1.1",
   "kind": "service",
   "purpose": "Выпуск классификатора через MLflow и оценка грейда ИТ-вакансии по HTTP.",
   "migration": {
     "upgrade": "Заменить pipeline.py на 01_src/pipeline.py в команде запуска из корня проекта.",
-    "rollback": "Вернуть предыдущий коммит и запускать pipeline.py без --register.",
-    "cutover": "С версии 2.0.0 скрипт доступен только в 01_src. Имя DAG и формат архива не меняются."
+    "rollback": "Для CLI 1.1.0 взять код из b1c5f07 и запускать pipeline.py без --register.",
+    "cutover": "С версии 2.0.0 скрипт запускается из 01_src."
   },
   "interfaces": {
     "GET /health": {
@@ -30,7 +30,7 @@
     },
     "POST /predict": {
       "source": "01_src/app.py",
-      "description": "Одна вакансия по схеме Vacancy в /openapi.json. При ошибке ввода возвращается 422, при сбое модели 503. Тексты в лог не записываются.",
+      "description": "Грейд одной вакансии по схеме Vacancy в /openapi.json. Ошибка ввода даёт 422, сбой модели - 503. Тексты в лог не попадают.",
       "example": "Invoke-RestMethod http://127.0.0.1:8008/predict -Method Post -ContentType 'application/json; charset=utf-8' -Body $body",
       "response": {
         "type": "object",
@@ -44,12 +44,12 @@
     },
     "airflow": {
       "source": "dags/vacancy_grade.py",
-      "description": "Ручной запуск DAG vacancy_grade. Параметр version задаёт номер кандидата в отдельном реестре контейнера. При отказе validate публикация не запускается.",
+      "description": "DAG vacancy_grade проверяет версию из параметра version. При успехе publish обновляет champion в общем для API и Airflow реестре MLflow.",
       "example": "docker compose exec airflow airflow dags trigger vacancy_grade"
     },
     "pipeline": {
       "source": "01_src/pipeline.py",
-      "description": "Сравнивает --version с champion (по умолчанию v1) на выборке из каталога --data/gold. При снижении Macro-F1 возвращает код 1 и сохраняет champion. Флаг --register перед сравнением регистрирует три модели из архива.",
+      "description": "Сравнивает кандидата с champion на выборке gold из каталога --data. До первого выпуска порог задаёт v1. При снижении Macro-F1 код выхода 1, алиас не меняется. Флаг --register загружает версии из архива.",
       "example": "uv run --locked --extra bert --extra lgbm python 01_src/pipeline.py --version 2"
     }
   },

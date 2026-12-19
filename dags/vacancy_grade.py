@@ -1,5 +1,3 @@
-"""Ручной выпуск модели грейдов после проверки Macro-F1."""
-
 from airflow.sdk import DAG, Param, task
 
 python = '/opt/grade/.venv/bin/python'
