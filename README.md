@@ -8,18 +8,14 @@
 
 ## Запуск API
 
-Для запуска нужны Docker Compose с Linux-контейнерами и архив `vacancy_grade.zip` (107 МиБ) с моделями MLflow и контрольной выборкой. Первая сборка требует доступа к сети. Проверено на x86-64 с 16 ГиБ памяти, доступной Docker.
+Распакуйте `vacancy_grade.zip` в отдельную папку. В ней находятся репозиторий `01_vacancy_grade/`, контрольная выборка `gold/` и модели `models/`. Откройте PowerShell в `01_vacancy_grade/`.
 
-В PowerShell из корня репозитория задайте полный путь к архиву в `GRADE_ZIP` и распакуйте его.
+Нужен Docker Compose с Linux-контейнерами. Первая сборка скачивает образ и зависимости. Проверено на x86-64 с 16 ГиБ памяти, доступной Docker. Для оценки и запуска API достаточно CPU.
 
-```powershell
-$env:GRADE_DIR = Join-Path (Split-Path -Parent $env:GRADE_ZIP) 'vacancy_grade'
-Expand-Archive -LiteralPath $env:GRADE_ZIP -DestinationPath $env:GRADE_DIR
-```
-
-Если архив уже распакован, задайте `GRADE_DIR` в окружении или в [файле .env](.env.example). В этом каталоге должны лежать `models/` и `gold/`. В новом реестре команда выпуска сравнит v2 с v1 и назначит v2 алиас `champion`.
+В новом реестре команда выпуска сравнит v2 с v1 и назначит v2 алиас `champion`. Если код клонировали отдельно, замените `..` в первой строке на путь к папке с `gold/` и `models/`.
 
 ```powershell
+$env:GRADE_DIR = (Resolve-Path ..).Path
 docker compose build api
 docker compose run --rm --no-deps api python /opt/grade/pipeline.py --register --data /opt/grade/data --version 2
 docker compose up -d api
@@ -43,7 +39,9 @@ Invoke-RestMethod "$url/predict" -Method Post -ContentType 'application/json; ch
 
 [Пайплайн](01_src/pipeline.py) сравнивает Macro-F1 кандидата и `champion` на одних и тех же 75 вакансиях. До первого выпуска порог задаёт v1. При результате ниже порога команда возвращает код 1, алиас не меняется.
 
-Последний результат оценки и логи API доступны в контейнере.
+В [выгрузке MLflow](artifacts/mlflow.json) сохранены параметры обучения, метрики, версии Git и DVC, записи Registry и результат выпуска. В файле `models/2/MLmodel` поле `run_id` указывает на обучение ансамбля. В запуске оценки этот же ID записан в `candidate_run`. Каждая новая оценка получает собственный ID.
+
+Последнюю оценку и логи API можно посмотреть в контейнере.
 
 ```powershell
 docker compose exec -T api python -c "import mlflow; print(mlflow.search_runs(experiment_names=['vacancy_grade'], max_results=1)[['run_id', 'status', 'metrics.macro_f1']])"
@@ -76,7 +74,7 @@ docker compose logs -f airflow
 
 ## Тесты и CI
 
-При push и pull request в [GitHub Actions](.github/workflows/ci.yml) запускаются [тесты](tests/test_grade.py) на Python 3.12. Локально для этого достаточно uv.
+[GitHub Actions](.github/workflows/ci.yml) настроен на push и pull request. Для локального запуска тех же [тестов](tests/test_grade.py) на Python 3.12 нужен uv.
 
 ```powershell
 uv sync --locked --no-dev --group test
@@ -92,7 +90,7 @@ uv run --no-sync pytest -q -k quality_gate
 - `champion` отсутствует - выполните команду выпуска в Docker.
 - HTTP 422 - проверьте обязательные поля и границы стажа.
 - HTTP 503 - найдите запрос по `X-Request-ID` в `docker compose logs api`, проверьте версию и повторите запрос на известной вакансии. Если сбой повторяется после выпуска, верните v1.
-- Порт 8008 занят - задайте `API_PORT` в `.env`, пересоздайте контейнер и замените порт в командах проверки.
+- Порт 8008 занят - задайте `API_PORT` в [файле .env](.env.example), пересоздайте контейнер и замените порт в командах проверки.
 
 ## Проверка без Docker
 
@@ -112,7 +110,7 @@ $env:MLFLOW_REGISTRY_URI = $env:MLFLOW_TRACKING_URI
 
 ## Обучение
 
-Для повторного обучения нужен доступ к хранилищу DVC с исходными вакансиями CrossJob, обучающей и контрольной выборками. Задайте путь к хранилищу в `DVC_STORAGE` в новом терминале.
+Исходные вакансии CrossJob и обучающая выборка хранятся отдельно в DVC. В архив входит только контрольная выборка с полями для прогноза, ID и метками. Для повторного обучения задайте путь к хранилищу в `DVC_STORAGE` в новом терминале.
 
 ```powershell
 uv sync --locked --extra bert

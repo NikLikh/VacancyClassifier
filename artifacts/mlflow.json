@@ -1,0 +1,214 @@
+{
+  "experiment": {
+    "experiment_id": 1,
+    "name": "vacancy_grade"
+  },
+  "training_runs": [
+    {
+      "name": "baseline",
+      "run_id": "695f8ebbd9e042d4aae619feee8caa46",
+      "status": "FINISHED",
+      "model_id": "m-aa956e663a1942a6838bd22b5cdb633b",
+      "tags": {
+        "data_version": "c72bd446a5af30ea71d499fe74105270.dir",
+        "eval_version": "112b98e765b8685186477a2a0c5137ea.dir",
+        "features": "tfidf-title-text-area-experience-v1",
+        "git_dirty": "false",
+        "mlflow.source.git.commit": "a4ff599aaa95637bb8a7d7c6183cdb48b659b3dd",
+        "python": "3.12.14"
+      },
+      "params": {
+        "C": "1.0",
+        "eval_rows": "75",
+        "max_features": "20000",
+        "max_iter": "500",
+        "model": "LogisticRegression",
+        "n_features": "20788",
+        "ngram_range": "(1, 2)",
+        "per_class": "800",
+        "seed": "42",
+        "text_min_df": "3",
+        "title_min_df": "2",
+        "train_rows": "2155"
+      },
+      "metrics": {
+        "accuracy": 0.72,
+        "macro_f1": 0.7140775558166863
+      },
+      "artifacts": [
+        "confusion_matrix.json",
+        "predictions.json"
+      ]
+    },
+    {
+      "name": "soft-voting",
+      "run_id": "46024ea7cc5f4a6595b39f48ed8c7b44",
+      "status": "FINISHED",
+      "model_id": "m-c0aa5e3703af42d099e36b8153077da7",
+      "tags": {
+        "data_version": "f379ee8d5363a15d65ff49c3b9c401fd.dir",
+        "eval_version": "112b98e765b8685186477a2a0c5137ea.dir",
+        "git_dirty": "false",
+        "linear.training.sklearn": "1.6.1",
+        "mlflow.source.git.commit": "0ca4f847c8618b8800a7247985906df1e05d89eb",
+        "rubert_epoch": "16",
+        "rubert_run": "41ece51c146649dda10f46d6b5be228d"
+      },
+      "params": {
+        "bert_weight": "0.2",
+        "eval_rows": "75",
+        "linear_C": "1.0",
+        "linear_weight": "0.8",
+        "per_class": "800",
+        "seed": "42",
+        "train_rows": "1814",
+        "validation_rows": "341"
+      },
+      "metrics": {
+        "accuracy": 0.7733333333333333,
+        "linear_val_macro_f1": 0.6903762036150972,
+        "macro_f1": 0.7706162303463653,
+        "rubert_val_macro_f1": 0.6721287354420821,
+        "val_macro_f1": 0.7125654487645191
+      },
+      "artifacts": [
+        "confusion_matrix.json",
+        "predictions.json",
+        "validation_scores.json"
+      ]
+    },
+    {
+      "name": "rubert-tiny2-50",
+      "run_id": "41ece51c146649dda10f46d6b5be228d",
+      "status": "FINISHED",
+      "model_id": "m-b4e6d34564e24d609bc4add73c2d34d4",
+      "tags": {
+        "data_version": "f379ee8d5363a15d65ff49c3b9c401fd.dir",
+        "eval_version": "112b98e765b8685186477a2a0c5137ea.dir",
+        "features": "title-area-experience-pair",
+        "git_dirty": "false",
+        "mlflow.source.git.commit": "0ca4f847c8618b8800a7247985906df1e05d89eb",
+        "revision": "e8ed3b0c8bbf4fb6984c3de043bf7d2f4e5969ae",
+        "training": "Kaggle GPU",
+        "training.device": "Tesla T4",
+        "training.python": "3.13.16",
+        "training.scikit-learn": "1.6.1",
+        "training.torch": "2.11.0+cu130",
+        "training.transformers": "5.20.2"
+      },
+      "params": {
+        "batch_size": "8",
+        "best_epoch": "16",
+        "checkpoint": "cointegrated/rubert-tiny2",
+        "epochs": "50",
+        "eval_rows": "75",
+        "initial_warmup": "0.1",
+        "lr": "2e-05",
+        "max_length": "768",
+        "optimizer": "AdamW",
+        "per_class": "800",
+        "restart_after": "8",
+        "restart_lr": "4.444444444444445e-06",
+        "seed": "42",
+        "train_rows": "1814",
+        "validation_rows": "341",
+        "weight_decay": "0.01"
+      },
+      "metrics": {
+        "accuracy": 0.72,
+        "macro_f1": 0.7228557077123321,
+        "val_macro_f1_epoch_16": 0.6721287354420821
+      },
+      "artifacts": [
+        "confusion_matrix.json",
+        "predictions.json"
+      ]
+    },
+    {
+      "name": "lightgbm",
+      "run_id": "92f11187837643e1ad70d017c7e31195",
+      "status": "FINISHED",
+      "model_id": "m-dd6edac62c1947ce8a68480bf2782b3c",
+      "tags": {
+        "data_version": "c72bd446a5af30ea71d499fe74105270.dir",
+        "eval_version": "112b98e765b8685186477a2a0c5137ea.dir",
+        "features": "tfidf-title-text-area-experience-v1",
+        "git_dirty": "true",
+        "mlflow.source.git.commit": "3410f445accd89e5854bd825a77bccffee512a50",
+        "preprocessing_run": "695f8ebbd9e042d4aae619feee8caa46",
+        "training": "Kaggle CPU",
+        "training.lightgbm": "4.6.0",
+        "training.sklearn": "1.6.1"
+      },
+      "params": {
+        "balanced_rows": "4000",
+        "eval_rows": "75",
+        "feature_dtype": "float32",
+        "force_col_wise": "True",
+        "learning_rate": "0.1",
+        "model": "LGBMClassifier",
+        "n_estimators": "100",
+        "n_features": "20788",
+        "n_jobs": "2",
+        "num_leaves": "15",
+        "per_class": "800",
+        "random_state": "42",
+        "train_rows": "2155",
+        "verbosity": "-1"
+      },
+      "metrics": {
+        "accuracy": 0.6933333333333334,
+        "macro_f1": 0.6842052657881585
+      },
+      "artifacts": [
+        "confusion_matrix.json",
+        "predictions.json"
+      ]
+    }
+  ],
+  "training_registry": [
+    {
+      "name": "vacancy_grade",
+      "version": 1,
+      "run_id": "695f8ebbd9e042d4aae619feee8caa46",
+      "source": "models:/m-aa956e663a1942a6838bd22b5cdb633b",
+      "status": "READY"
+    },
+    {
+      "name": "vacancy_grade",
+      "version": 2,
+      "run_id": "46024ea7cc5f4a6595b39f48ed8c7b44",
+      "source": "models:/m-c0aa5e3703af42d099e36b8153077da7",
+      "status": "READY"
+    }
+  ],
+  "docker_release": {
+    "champion": 2,
+    "training_runs": {
+      "1": "695f8ebbd9e042d4aae619feee8caa46",
+      "2": "46024ea7cc5f4a6595b39f48ed8c7b44",
+      "3": "92f11187837643e1ad70d017c7e31195"
+    },
+    "run_id": "7e7a19e331d44852b87d7e481a327d9e",
+    "status": "FINISHED",
+    "params": {
+      "baseline": "1",
+      "candidate": "2",
+      "eval_rows": "75"
+    },
+    "metrics": {
+      "baseline_macro_f1": 0.7140775558166863,
+      "macro_f1": 0.7706162303463653
+    },
+    "tags": {
+      "baseline_run": "695f8ebbd9e042d4aae619feee8caa46",
+      "candidate_run": "46024ea7cc5f4a6595b39f48ed8c7b44",
+      "eval_version": "1f74b21d47b061e458b87bb4529ae15dbe611dcf0462e2e5cf8989e0b3b38fe4",
+      "quality_gate": "passed"
+    },
+    "artifacts": [
+      "confusion_matrix.json",
+      "predictions.json"
+    ]
+  }
+}
