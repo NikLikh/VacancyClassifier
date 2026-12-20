@@ -1,5 +1,6 @@
 {
   "dag_id": "vacancy_grade",
+  "eval_version": "1f74b21d47b061e458b87bb4529ae15dbe611dcf0462e2e5cf8989e0b3b38fe4",
   "downstream": {
     "prepare": [
       "evaluate"

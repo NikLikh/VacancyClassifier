@@ -4,7 +4,7 @@
 
 Сервис помогает соискателю оценить требования вакансии по заголовку, описанию, ИТ-специализации и границам стажа. Пять классов от Intern до Team Lead. Вариант В, локальная ML-модель.
 
-[Репозиторий](./), [запуск и проверка](README.md). Проверенная версия сервиса `a42e53e`, образ `vacancy-grade-api:1.0`. В контейнере Python 3.12.16, scikit-learn 1.9.1, PyTorch 2.10.0 на CPU, MLflow 3.18.2. Зависимости зафиксированы в [uv.lock](uv.lock).
+[Репозиторий](./) в архиве `vacancy_grade.zip`, тег `v1.0`. [Запуск и проверка](README.md). Образ `vacancy-grade-api:1.0` использует Python 3.12.16, scikit-learn 1.9.1, PyTorch 2.10.0 на CPU и MLflow 3.18.2. Зависимости зафиксированы в [uv.lock](uv.lock).
 
 ## Данные и качество
 
@@ -29,13 +29,15 @@
 
 ## Выпуск и проверка
 
-Эксперимент и имя модели в MLflow Registry - `vacancy_grade`, `champion` - v2. В архиве `vacancy_grade.zip` находятся контрольные входы, метки и три модели с исходными run ID. Пайплайн пишет в MLflow версии, хеш набора, метрики, `predictions.json` и `confusion_matrix.json`. Run ID выпуска v2 в Docker - `7e7a19e331d44852b87d7e481a327d9e`.
+В [выгрузке MLflow](artifacts/mlflow.json) сохранены четыре запуска эксперимента `vacancy_grade`, включая дообучение RuBERT. В реестре обучения зарегистрированы v1 и v2. Для проверки блокировки в Docker добавили LightGBM как v3.
+
+В Docker алиас `champion` указывает на v2. Запуск выпуска `7e7a19e331d44852b87d7e481a327d9e` связывает ID обучения обеих моделей с хешем контрольного набора, метриками и артефактами `predictions.json` и `confusion_matrix.json`.
 
 [Airflow DAG vacancy_grade](dags/vacancy_grade.py) выполняет prepare, evaluate, validate и publish. В `release_v2` ансамбль прошёл порог v1. В `reject_lgbm` проверка заблокировала выпуск v3. В `repeat_v2` алиас остался на v2. ID и состояния задач сохранены в [artifacts/airflow.json](artifacts/airflow.json).
 
 После старта Docker проверены `GET /health`, `GET /version` и `POST /predict`. На 75 полных описаниях v1 и v2 воспроизвели сохранённые ответы. В [eval/cases.jsonl](eval/cases.jsonl) пять обычных, три пограничных и два невалидных запроса. На восьми сокращённых описаниях v2 угадала 7 грейдов, v1 - 5. Все валидные запросы получили 200, оба невалидных - 422.
 
-[CI](.github/workflows/ci.yml) запускает [тесты API](tests/test_grade.py) и проверку порога по сохранённым прогнозам. При реальном выпуске в Docker модели оцениваются заново.
+Команды [CI](.github/workflows/ci.yml) выполнены локально. [Тесты](tests/test_grade.py) проверяют API и порог выпуска по сохранённым прогнозам. При выпуске в Docker модели оцениваются заново.
 
 ## Наблюдение и откат
 
