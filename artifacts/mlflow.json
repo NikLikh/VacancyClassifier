@@ -210,5 +210,94 @@
       "confusion_matrix.json",
       "predictions.json"
     ]
+  },
+  "optuna": {
+    "run_id": "aa500bf789b64dd88f219849121a6741",
+    "status": "FINISHED",
+    "tags": {
+      "mlflow.source.git.commit": "f9a44d9b734170505594a6db12c80e5c8de3190c",
+      "data_version": "f379ee8d5363a15d65ff49c3b9c401fd.dir",
+      "raw_version": "c72bd446a5af30ea71d499fe74105270.dir",
+      "eval_version": "112b98e765b8685186477a2a0c5137ea.dir",
+      "training": "Colab CPU",
+      "training.sklearn": "1.9.1",
+      "features": "tfidf-title-char-text-area-experience"
+    },
+    "params": {
+      "folds": "5",
+      "seed": "42",
+      "trials_per_model": "12",
+      "sampler": "TPE",
+      "n_startup_trials": "5",
+      "group": "company",
+      "winner": "LightGBM",
+      "optuna": "4.9.0",
+      "lightgbm": "4.6.0",
+      "xgboost": "3.4.1",
+      "training_rows": "2155",
+      "companies": "1232"
+    },
+    "artifacts": [
+      "ComplementNB.csv",
+      "LightGBM.csv",
+      "LinearSVC.csv",
+      "LogisticRegression.csv",
+      "XGBoost.csv",
+      "best.joblib",
+      "classifier.json",
+      "metrics.json",
+      "predictions.csv",
+      "search.json",
+      "source"
+    ]
+  },
+  "weighted_rubert": {
+    "run_id": "a2be620286584c889b74bb0321c8be21",
+    "status": "FINISHED",
+    "tags": {
+      "mlflow.source.git.commit": "f9a44d9b734170505594a6db12c80e5c8de3190c",
+      "git_dirty": "true",
+      "revision": "e8ed3b0c8bbf4fb6984c3de043bf7d2f4e5969ae",
+      "data_version": "f379ee8d5363a15d65ff49c3b9c401fd.dir",
+      "eval_version": "112b98e765b8685186477a2a0c5137ea.dir",
+      "device": "Tesla T4",
+      "training": "Colab GPU",
+      "torch": "2.14.1+cu130",
+      "transformers": "5.24.1",
+      "scikit-learn": "1.6.1",
+      "linear_run": "46024ea7cc5f4a6595b39f48ed8c7b44"
+    },
+    "params": {
+      "checkpoint": "cointegrated/rubert-tiny2",
+      "classes": "intern,junior,middle,senior,lead",
+      "loss": "weighted_cross_entropy",
+      "seed": "42",
+      "train_rows": "1814",
+      "validation_rows": "341",
+      "epochs": "16",
+      "batch_size": "8",
+      "best_epoch": "11",
+      "lr": "2e-05",
+      "max_length": "768",
+      "optimizer": "AdamW",
+      "weight_decay": "0.01",
+      "warmup": "0.1",
+      "bert_weight": "0.2"
+    },
+    "metrics": {
+      "weighted_75": 0.5615958815958816,
+      "weighted_598": 0.5739737661675769,
+      "weighted_94": 0.631349343364165,
+      "blend_75": 0.7191796258733378,
+      "blend_598": 0.6574268463507705,
+      "blend_94": 0.6641908091908092,
+      "best_val_macro_f1": 0.6745118549203817
+    },
+    "artifacts": [
+      "metrics.json",
+      "source",
+      "weighted.json",
+      "weighted_predictions.csv"
+    ]
   }
 }
