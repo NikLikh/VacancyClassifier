@@ -109,3 +109,14 @@ def test_quality_gate():
     validate(macro_f1(results.grade, results.v2), baseline)
     with pytest.raises(ValueError, match='Выпуск заблокирован'):
         validate(macro_f1(results.grade, results.v3), baseline)
+
+
+def test_holdout():
+    holdout = pd.read_csv(ROOT / 'artifacts/holdout.csv')
+    gold = pd.read_csv(ROOT / 'artifacts/quality.csv')
+    assert holdout.id.is_unique and holdout.id.notna().all()
+    assert set(holdout.id).isdisjoint(gold.id), 'Контрольная вакансия попала в дополнительный срез'
+    assert holdout.groupby('sample').size().to_dict() == {'extra': 598, 'reserve': 94}
+    assert holdout.drop(columns=['id', 'sample']).isin(CLASSES).all().all()
+    for _, sample in holdout.groupby('sample'):
+        assert set(sample.grade) == set(CLASSES)
