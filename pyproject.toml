@@ -23,6 +23,12 @@ bert = [
 lgbm = [
     "lightgbm==4.6.0",
 ]
+search = [
+    "lightgbm==4.6.0",
+    "optuna==4.9.0",
+    "threadpoolctl>=3.5",
+    "xgboost==3.4.1",
+]
 
 [dependency-groups]
 test = ["httpx2", "pytest>=9"]
