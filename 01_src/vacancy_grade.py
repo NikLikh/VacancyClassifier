@@ -66,7 +66,6 @@ def text_pairs(frame: pd.DataFrame) -> tuple[list[str], list[str]]:
 
 
 def linear_proba(linear, frame: pd.DataFrame) -> np.ndarray:
-    # Перед усреднением приводим столбцы sklearn к порядку классов RuBERT.
     order = pd.Index(linear.classes_).get_indexer(CLASSES)
     if (order < 0).any():
         raise ValueError('У линейной модели нет всех пяти классов')

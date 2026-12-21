@@ -2,17 +2,17 @@
 
 Если работодатель не указал грейд, сервис оценивает его по названию вакансии, описанию, специализации и стажу. Соискатель получает один из пяти уровней от Intern до Team Lead.
 
-Для проверки выпуска скрыли грейд в 75 вакансиях. Ансамбль верно восстановил 58 меток, логистическая регрессия - 54. На дополнительных 598 объявлениях ансамбль часто завышал грейд. Из 46 вакансий Middle он отнёс 32 к Senior. [Результаты и разбор ошибок](project_passport.md).
+На 75 вакансиях со скрытым грейдом ансамбль угадал 58 меток, регрессия - 54. В дополнительной выборке ансамбль отнёс 32 из 46 вакансий Middle к Senior. [Результаты и разбор ошибок](project_passport.md).
 
-Вариант В - локальная классификация на CPU. Блокноты сохраняют модели в MLflow, Airflow проверяет и выпускает версии, FastAPI загружает выбранную модель.
+Вариант В - локальная классификация на CPU. Блокноты сохраняют модели в MLflow, Airflow проверяет и выпускает версии, FastAPI загружает модель при старте.
 
 ## Запуск API
 
-Распакуйте `vacancy_grade.zip` в отдельную папку. В ней находятся репозиторий `01_vacancy_grade/`, контрольная выборка `gold/` и модели `models/`. Откройте PowerShell в `01_vacancy_grade/`.
+Распакуйте `vacancy_grade.zip`. Откройте PowerShell в `01_vacancy_grade/`. Рядом с этой папкой должны лежать `gold/` и `models/`.
 
-Нужен Docker Compose с Linux-контейнерами. Первая сборка скачивает образ и зависимости. Проверено на x86-64 с 16 ГиБ памяти, доступной Docker. Для оценки и запуска API достаточно CPU.
+Нужен Docker Compose с Linux-контейнерами. При первой сборке Docker скачает образ и зависимости. Проверено на x86-64 с 16 ГиБ памяти для Docker. GPU не нужен.
 
-В новом реестре команда выпуска сравнит v2 с v1 и назначит v2 алиас `champion`. Если код клонировали отдельно, замените `..` в первой строке на путь к папке с `gold/` и `models/`.
+Если клонировали репозиторий отдельно, замените `..` на путь к папке с `gold/` и `models/`.
 
 ```powershell
 $env:GRADE_DIR = (Resolve-Path ..).Path
@@ -22,7 +22,7 @@ docker compose up -d api
 docker compose logs -f api
 ```
 
-После `Application startup complete` выйдите из просмотра логов (Ctrl+C). Для проверки возьмите вакансию AQA Python из [eval/cases.jsonl](eval/cases.jsonl). Схема API доступна в [Swagger](http://127.0.0.1:8008/docs).
+После `Application startup complete` нажмите Ctrl+C. Пример запроса для вакансии AQA Python взят из [eval/cases.jsonl](eval/cases.jsonl). [Схема API в Swagger](http://127.0.0.1:8008/docs).
 
 ```powershell
 $url = 'http://127.0.0.1:8008'
@@ -33,29 +33,29 @@ $body = $case.input | ConvertTo-Json -Compress
 Invoke-RestMethod "$url/predict" -Method Post -ContentType 'application/json; charset=utf-8' -Body $body
 ```
 
-Ожидаемый ответ v2 содержит `grade=middle`, `model_version=2` и уникальный `request_id`. Модель принимает `title`, `description_text`, `it_area`, `experience_min` и `experience_max`. Указания на грейд в тексте должны быть скрыты. Стаж задаётся в целых годах от 0 до 80, `null` в верхней границе означает отсутствие ограничения.
+Ожидаемый ответ v2 содержит `grade=middle`, `model_version=2` и уникальный `request_id`. В `title` и `description_text` скройте грейд. В `it_area` укажите специализацию, в `experience_min` и `experience_max` - стаж в целых годах от 0 до 80. Верхнюю границу можно пропустить или передать `null`.
 
 ## Выпуск и откат
 
-[Пайплайн](01_src/pipeline.py) сравнивает Macro-F1 кандидата и `champion` на одних и тех же 75 вакансиях. До первого выпуска порог задаёт v1. При результате ниже порога команда возвращает код 1, алиас не меняется.
+В новом реестре [пайплайн](01_src/pipeline.py) сравнит v2 с v1 и назначит v2 алиас `champion`. Если кандидат не проходит [порог выпуска](project_passport.md#данные-и-качество), команда вернёт код 1 и оставит алиас без изменений.
 
-В [выгрузке MLflow](artifacts/mlflow.json) сохранены параметры обучения, метрики, версии Git и DVC, записи Registry и результат выпуска. В файле `models/2/MLmodel` поле `run_id` указывает на обучение ансамбля. В запуске оценки этот же ID записан в `candidate_run`. Каждая новая оценка получает собственный ID.
+Для сверки с [выгрузкой MLflow](artifacts/mlflow.json) найдите `run_id` в `models/2/MLmodel`. Это ID обучения ансамбля. У каждой оценки свой ID и ссылка на обучение в `candidate_run`.
 
-Последнюю оценку и логи API можно посмотреть в контейнере.
+Проверить последнюю оценку и логи API можно в контейнере.
 
 ```powershell
 docker compose exec -T api python -c "import mlflow; print(mlflow.search_runs(experiment_names=['vacancy_grade'], max_results=1)[['run_id', 'status', 'metrics.macro_f1']])"
 docker compose logs --tail 10 api
 ```
 
-Для отката переключите алиас на v1, перезапустите API и повторите три запроса выше. У v1 тот же пример получает `grade=senior`.
+Для отката переключите алиас на v1, перезапустите API и повторите три запроса. Для той же вакансии v1 вернёт `grade=senior`.
 
 ```powershell
 docker compose exec -T api python -c "from mlflow import MlflowClient; MlflowClient().set_registered_model_alias('vacancy_grade', 'champion', '1')"
 docker compose restart api
 ```
 
-Чтобы вернуть v2, повторите команду выпуска с `--version 2` или запустите DAG. После смены алиаса выполните `docker compose restart api` для загрузки новых весов.
+Чтобы вернуть v2, повторите выпуск с `--version 2` или запустите DAG, затем выполните `docker compose restart api`.
 
 ## Airflow
 
@@ -66,15 +66,15 @@ docker compose up -d --build airflow
 docker compose logs -f airflow
 ```
 
-После `Airflow is ready` нажмите Ctrl+C. Для входа в [Airflow](http://127.0.0.1:8086) используйте `admin`. Пароль доступен через `docker compose exec airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated`.
+После `Airflow is ready` нажмите Ctrl+C. Логин в [Airflow](http://127.0.0.1:8086) - `admin`. Пароль покажет команда `docker compose exec airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated`.
 
-`prepare` проверяет данные и возвращает хеш выборки. `evaluate` сверяет хеш, оценивает модели и возвращает ID запуска MLflow. После успешной проверки порога в `validate` задача `publish` меняет алиас.
+`prepare` проверяет данные, регистрирует модели и возвращает хеш выборки. `evaluate` сверяет хеш, оценивает модели и возвращает ID запуска MLflow. Если кандидат проходит порог в `validate`, задача `publish` меняет алиас.
 
-Для повторения [трёх запусков](artifacts/airflow.json) начните с алиаса на v1. Через Trigger по очереди передайте `version` 2, 3 и снова 2. Дождитесь завершения каждого запуска. Во втором запуске `validate` должна заблокировать LightGBM. Команда `docker compose down` остановит оба сервиса с сохранением томов.
+Чтобы повторить [три запуска](artifacts/airflow.json), верните алиас на v1. В Trigger задайте `version` 2, затем 3 и снова 2. Дождитесь завершения каждого запуска. На втором запуске `validate` заблокирует LightGBM. Команда `docker compose down` остановит оба сервиса и сохранит тома.
 
 ## Тесты и CI
 
-[GitHub Actions](.github/workflows/ci.yml) настроен на push и pull request. Для локального запуска тех же [тестов](tests/test_grade.py) на Python 3.12 нужен uv.
+[GitHub Actions](.github/workflows/ci.yml) запускает [тесты](tests/test_grade.py) при push и pull request. Для локального запуска нужны Python 3.12 и uv.
 
 ```powershell
 uv sync --locked --no-dev --group test
@@ -82,7 +82,7 @@ uv run --no-sync pytest -q -k "not quality_gate"
 uv run --no-sync pytest -q -k quality_gate
 ```
 
-Тесты API используют подменную модель. Quality gate пересчитывает Macro-F1 по [сохранённым прогнозам](artifacts/quality.csv) и применяет то же правило, что и DAG. При смене модели нужен полный прогон для обновления прогнозов. CI работает без весов и PyTorch.
+В тестах API используется заглушка. Quality gate применяет правило DAG к Macro-F1 по [сохранённым прогнозам](artifacts/quality.csv). CI работает без весов и PyTorch. При смене модели обновите прогнозы полным прогоном.
 
 ## Диагностика
 
@@ -110,7 +110,7 @@ $env:MLFLOW_REGISTRY_URI = $env:MLFLOW_TRACKING_URI
 
 ## Обучение
 
-Исходные вакансии CrossJob и обучающая выборка хранятся отдельно в DVC. В архив входит только контрольная выборка с полями для прогноза, ID и метками. Для повторного обучения задайте путь к хранилищу в `DVC_STORAGE` в новом терминале.
+В `gold/` лежат примеры для оценки готовых моделей. Для обучения нужны исходные вакансии CrossJob и обучающая выборка из DVC. В новом терминале задайте путь к хранилищу в `DVC_STORAGE`.
 
 ```powershell
 uv sync --locked --extra bert
@@ -120,7 +120,7 @@ uv run --locked --extra bert dvc pull
 uv run --locked --extra bert dvc status
 ```
 
-Запустите [MLflow](http://127.0.0.1:5000) в отдельном терминале с `MLFLOW_HOME` вне репозитория.
+В отдельном терминале задайте `MLFLOW_HOME` вне репозитория и запустите [MLflow](http://127.0.0.1:5000).
 
 ```powershell
 $py = (Resolve-Path .venv/Scripts/python.exe).Path
@@ -142,11 +142,11 @@ uv run --locked --extra bert jupyter execute 02_notebooks/rubert_tiny2.ipynb --i
 uv run --locked --extra bert jupyter execute 02_notebooks/ensemble.ipynb --inplace --timeout=900
 ```
 
-Блокноты записывают параметры, версии данных и кода, метрики и модели в эксперимент `vacancy_grade`. Ансамблю нужны `data/baseline.joblib` из первого блокнота и завершённый запуск `rubert-tiny2-50` в том же эксперименте. Повторное обучение не меняет `champion`.
+Для ансамбля нужны `data/baseline.joblib` из первого блокнота и завершённый запуск `rubert-tiny2-50` в эксперименте `vacancy_grade`. Повторное обучение не меняет `champion`.
 
 ### Подготовка обучающей выборки
 
-Снимок `data/processed/train.jsonl` собран после фильтрации в первом блокноте. Перед перезаписью файла из кэша выполните `uv run --locked --extra bert dvc unprotect data/processed/train.jsonl`.
+Код ниже собирает `data/processed/train.jsonl` после фильтрации в первом блокноте. Перед перезаписью файла из кэша выполните `uv run --locked --extra bert dvc unprotect data/processed/train.jsonl`.
 
 ```python
 frame = mask.transform(train[vg.COLUMNS]).copy()
@@ -164,9 +164,9 @@ LightGBM v3 обучали на CPU в Kaggle на той же матрице и
 
 ## Подбор параметров
 
-В [блокноте подбора параметров](02_notebooks/tune.ipynb) пять моделей сравниваются на 2 155 вакансиях до балансировки. StratifiedGroupKFold делит выборку по работодателям. В каждом из пяти фолдов на обучающей части строятся словари TF-IDF, кодируются категории, рассчитываются веса классов и отбираются 600 признаков для бустингов. В заголовке к словам добавлены символьные n-граммы длиной 3-5.
+В [tune.ipynb](02_notebooks/tune.ipynb) сравниваем пять моделей на 2 155 вакансиях до балансировки. StratifiedGroupKFold делит их по работодателям. На обучающей части каждого фолда строим словари TF-IDF, кодируем категории, считаем веса классов и отбираем 600 признаков для бустингов. В заголовке используем слова и символьные n-граммы длиной 3-5.
 
-Для каждой модели Optuna проверила 12 наборов параметров. Первые пять выбраны случайно, следующие семь - методом TPE. Критерий выбора - средний Macro-F1 по фолдам. [Параметры и результаты](artifacts/search.json) сохранены для каждого алгоритма. В MLflow поиск записан как `optuna`, ID `aa500bf789b64dd88f219849121a6741`.
+Optuna проверила по 12 наборов параметров на модель (5 случайных и 7 по TPE). Критерий выбора - средний Macro-F1 по пяти фолдам. [Результаты исходного запуска](artifacts/search.json) в MLflow - `optuna`, ID `aa500bf789b64dd88f219849121a6741`.
 
 | Модель | Macro-F1 по фолдам | Macro-F1 на 598 | Macro-F1 на 94 |
 |---|---:|---:|---:|
@@ -176,7 +176,7 @@ LightGBM v3 обучали на CPU в Kaggle на той же матрице и
 | LinearSVC | 0,674 | 0,567 | 0,584 |
 | ComplementNB | 0,571 | 0,473 | 0,543 |
 
-Разница между LightGBM и регрессией по фолдам составила 0,005. После обучения на всех 2 155 вакансиях оба алгоритма уступили рабочему ансамблю на обоих срезах. У ансамбля Macro-F1 составил 0,647 и 0,675. LightGBM из этого сравнения обучен отдельно от v3.
+На обоих срезах LightGBM и регрессия уступили [рабочему ансамблю](project_passport.md#проверка-на-других-вакансиях). LightGBM для сравнения обучали отдельно от v3.
 
 Для повторения нужны снимки DVC, запущенный MLflow и `data/baseline.joblib` из [первого блокнота](02_notebooks/baseline.ipynb). В MLflow сохраняются таблицы попыток, лучшие параметры и прогнозы.
 
@@ -184,10 +184,10 @@ LightGBM v3 обучали на CPU в Kaggle на той же матрице и
 uv run --locked --extra search jupyter execute 02_notebooks/tune.ipynb --inplace --timeout=1800
 ```
 
-В [дополнительной проверке](artifacts/holdout.csv) `extra` обозначает 598 вакансий с теми же названиями работодателей, что в контрольном наборе. В `reserve` вошли 94 объявления, исключённые из обучения по ID или вариантам названий компаний. В обоих случаях оставили объявления с явным грейдом в заголовке и заполненными полями API. Удалили повторы и близкие описания с коэффициентом Жаккара от 0,8 по последовательностям из пяти слов. Для расчёта метрик каждому объявлению дали одинаковый вес.
+В [holdout.csv](artifacts/holdout.csv) `extra` и `reserve` обозначают [два дополнительных среза](project_passport.md#проверка-на-других-вакансиях). Оставили объявления с явным грейдом в заголовке и заполненными полями API. Убрали повторы и близкие описания с коэффициентом Жаккара от 0,8 по последовательностям из пяти слов. У всех вакансий одинаковый вес.
 
 ### RuBERT с весами классов
 
 В столбце `weighted` сохранены прогнозы RuBERT-tiny2 после обучения на 1 814 вакансиях без повторов. Вес класса в CrossEntropyLoss равен `1814 / (5 * число вакансий класса)`. Разбиение по компаниям, токенизация и размер батча совпадают с [основным запуском](02_notebooks/rubert_tiny2.ipynb). AdamW работал 16 эпох без перезапуска, с линейным прогревом на 10% шагов и снижением скорости от 0,00002 до нуля. На 341 валидационной вакансии лучшей оказалась 11-я эпоха с Macro-F1 0,675.
 
-Столбец `blend` содержит прогнозы ансамбля с той же регрессией и долей нового RuBERT 0,2. На 598 вакансиях Macro-F1 вырос с 0,647 до 0,657, на 94 снизился с 0,675 до 0,664. Из 15 Middle в резерве новый ансамбль отнёс 14 к Senior и одну к Team Lead.
+В `blend` записаны прогнозы той же регрессии в ансамбле с новым RuBERT (вес 0,2). Из 15 Middle в резерве ансамбль отнёс 14 к Senior и одну к Team Lead.
