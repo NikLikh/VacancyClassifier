@@ -4,7 +4,7 @@
 
 Вариант В - локальный классификатор. По тексту вакансии, специализации и стажу сервис подсказывает соискателю грейд от Intern до Team Lead.
 
-[Репозиторий](./), тег `v1.3`. [Запуск и проверка](README.md). В образе `vacancy-grade-api:1.0` установлены Python 3.12.16, scikit-learn 1.9.1, PyTorch 2.10.0 на CPU и MLflow 3.18.2. [Все зависимости](uv.lock).
+[Репозиторий](https://github.com/NikLikh/VacancyClassifier), [код сервиса v1.3](https://github.com/NikLikh/VacancyClassifier/tree/v1.3). [Запуск и проверка](README.md). В образе `vacancy-grade-api:1.0` установлены Python 3.12.16, scikit-learn 1.9.1, PyTorch 2.10.0 на CPU и MLflow 3.18.2. [Все зависимости](uv.lock).
 
 ## Данные и качество
 

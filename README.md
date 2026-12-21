@@ -8,14 +8,17 @@
 
 ## Запуск API
 
-Распакуйте `vacancy_grade.zip`. Откройте PowerShell в `01_vacancy_grade/`. Рядом с этой папкой должны лежать `gold/` и `models/`.
+Для запуска нужен отдельный архив `vacancy_grade.zip`. В нём три модели MLflow в `models/` и 75 контрольных вакансий с метками в `gold/`. [Тесты и проверка порога](#тесты-и-ci) работают без архива.
 
 Нужен Docker Compose с Linux-контейнерами. При первой сборке Docker скачает образ и зависимости. Проверено на x86-64 с 16 ГиБ памяти для Docker. GPU не нужен.
 
-Если клонировали репозиторий отдельно, замените `..` на путь к папке с `gold/` и `models/`.
+Откройте PowerShell в папке со скачанным архивом. Если репозиторий уже клонирован, задайте `GRADE_DIR` из его корня, указав путь к распакованным данным.
 
 ```powershell
-$env:GRADE_DIR = (Resolve-Path ..).Path
+git clone https://github.com/NikLikh/VacancyClassifier.git
+Expand-Archive -LiteralPath ./vacancy_grade.zip -DestinationPath ./vacancy_grade
+Set-Location ./VacancyClassifier
+$env:GRADE_DIR = (Resolve-Path ../vacancy_grade).Path
 docker compose build api
 docker compose run --rm --no-deps api python /opt/grade/pipeline.py --register --data /opt/grade/data --version 2
 docker compose up -d api
@@ -167,6 +170,8 @@ LightGBM v3 обучали на CPU в Kaggle на той же матрице и
 В [tune.ipynb](02_notebooks/tune.ipynb) сравниваем пять моделей на 2 155 вакансиях до балансировки. StratifiedGroupKFold делит их по работодателям. На обучающей части каждого фолда строим словари TF-IDF, кодируем категории, считаем веса классов и отбираем 600 признаков для бустингов. В заголовке используем слова и символьные n-граммы длиной 3-5.
 
 Optuna проверила по 12 наборов параметров на модель (5 случайных и 7 по TPE). Критерий выбора - средний Macro-F1 по пяти фолдам. [Результаты исходного запуска](artifacts/search.json) в MLflow - `optuna`, ID `aa500bf789b64dd88f219849121a6741`.
+
+В [выгрузке MLflow](artifacts/mlflow.json) у Optuna и RuBERT с весами классов указан коммит `f9a44d9` из локального архива. При повторном запуске поиска в `tune.ipynb` совпали все 60 оценок и прогнозы пяти моделей на 767 вакансиях.
 
 | Модель | Macro-F1 по фолдам | Macro-F1 на 598 | Macro-F1 на 94 |
 |---|---:|---:|---:|
