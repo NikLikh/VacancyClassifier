@@ -21,15 +21,9 @@ data/processed/
 data/rubert_tiny2/
 data/*.json
 data/*.jsonl
-AGENTS.md
-CLAUDE.md
-GEMINI.md
 ARCHITECTURE.md
 docs/
 research/
 BACKLOG.md
-.claude/
-.claudeignore
-.geminiignore
 .editorconfig
 .pre-commit-config.yaml
